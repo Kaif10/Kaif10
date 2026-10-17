@@ -65,7 +65,7 @@
 
 <div align="center">
 
-**15 merged fixes** across **12 repositories** · **515k+** combined stars
+**16 merged fixes** across **12 repositories** · **515k+** combined stars
 <sub>Real correctness bugs — schema corruption, a security vulnerability, silent training-time no-ops — each reviewed and merged by maintainers.</sub>
 
 </div>
@@ -74,7 +74,7 @@
 |:--:|---|---|
 | ⚡ | **vLLM** <sub>89k★</sub> | [#52528](https://github.com/vllm-project/vllm/pull/52528) malformed JSON bodies returned 500 instead of 422 · [#52529](https://github.com/vllm-project/vllm/pull/52529) batched `echo` prepended the user's prompt to the assistant reply |
 | 🔺 | **OpenAI** · `triton` <sub>20k★</sub> | [#11602](https://github.com/triton-lang/triton/pull/11602) autotuner silently ignored unknown `key` names, so kernels never re-tuned |
-| 🔥 | **Meta** · `torchtitan` <sub>5.7k★</sub> | [#4797](https://github.com/pytorch/torchtitan/pull/4797) Llama 3 HF checkpoint export crashed above 8-way FSDP — q/k permute wasn't DTensor-safe |
+| 🔥 | **Meta** · `torchtitan` <sub>5.7k★</sub> | [#4797](https://github.com/pytorch/torchtitan/pull/4797) Llama 3 HF checkpoint export crashed above 8-way FSDP — q/k permute wasn't DTensor-safe · [#5214](https://github.com/pytorch/torchtitan/pull/5214) HF backend trained with uninitialized RoPE frequencies after meta-device init |
 | 🧠 | **OpenAI** · `openai-agents-python` <sub>28k★</sub> | [#4036](https://github.com/openai/openai-agents-python/pull/4036) tool-schema corruption · [#4089](https://github.com/openai/openai-agents-python/pull/4089) cross-turn reasoning leak · [#4090](https://github.com/openai/openai-agents-python/pull/4090) guardrail reporting |
 | 🤗 | **Hugging Face** · `datasets` <sub>22k★</sub> | [#8325](https://github.com/huggingface/datasets/pull/8325) path-traversal vulnerability *(CWE-22)* |
 | 🧩 | **Hugging Face** · `peft` <sub>21k★</sub> | [#3503](https://github.com/huggingface/peft/pull/3503) LoRA+ embedding learning rate never applied |
@@ -95,6 +95,9 @@
 
 **Meta · `torchtitan` — #4797**
 Llama 3's HuggingFace checkpoint conversion permutes the q/k projection weights with a head-splitting `view()`. In a real training run those weights are DTensors that FSDP shards along dim 0 — the very dim being unflattened — so any FSDP degree that doesn't evenly divide the head count raised `Cannot unflatten unevenly sharded tensor`. For Llama-3-8B (`n_kv_heads=8`) that meant HF export broke on every run wider than 8 ranks, i.e. every multi-node job. A sibling model (`muse_glimmer`) had already hit the identical failure and fixed it with a local decorator that redistributes to `Replicate`, permutes the full tensor, and restores the original placements — but only for itself. The fix hoists that decorator into the shared adapter protocol, applies it to Llama 3, and deletes the duplicate. Two CPU tests pin it down: a fake 32-rank process group that reproduces the exact production error, and a real gloo round-trip proving values and placements survive untouched.
+
+**Meta · `torchtitan` — #5214**
+The Transformers modeling backend builds models on the meta device and materializes them with `to_empty()`, but HF rotary modules compute their `inv_freq` buffers in `__init__` — so they came out as uninitialized memory and RoPE silently rotated by garbage. An earlier repair loop read `rope_init_fn`, an attribute Transformers 5.x no longer sets, so it had been a no-op since the version bump. The fix routes rotary modules through HF's own `_init_weights` (captured before the backend patches it) instead of re-deriving its per-`rope_type` dispatch, and deletes the dead loop. A CPU test drives the real `init_states()` path for default, llama3, dynamic and yarn RoPE across Llama and Qwen3 on Transformers 5.9–5.14; with the fix, logits are bit-identical to a normally constructed HF model.
 
 **vLLM — #52528, #52529**
 Thirteen Pydantic `mode="before"` validators across six OpenAI-compatible endpoints called `data.get(...)` without checking that `data` was a mapping. Any request whose JSON body was a bare list, string, or number — trivially reachable by a misconfigured client — raised `AttributeError` inside validation and surfaced as HTTP 500 rather than a 422 validation error. Now every affected validator short-circuits on non-mapping input so Pydantic reports it properly.
