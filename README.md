@@ -65,7 +65,7 @@
 
 <div align="center">
 
-**18 merged fixes** across **13 repositories** · **515k+** combined stars
+**20 merged fixes** across **15 repositories** · **578k+** combined stars
 <sub>Real correctness bugs — schema corruption, a security vulnerability, silent training-time no-ops — each reviewed and merged by maintainers.</sub>
 
 </div>
@@ -76,6 +76,8 @@
 | ⚡ | **vLLM** <sub>89k★</sub> | [#52528](https://github.com/vllm-project/vllm/pull/52528) malformed JSON bodies returned 500 instead of 422 · [#52529](https://github.com/vllm-project/vllm/pull/52529) batched `echo` prepended the user's prompt to the assistant reply |
 | 🔺 | **OpenAI** · `triton` <sub>20k★</sub> | [#11602](https://github.com/triton-lang/triton/pull/11602) autotuner silently ignored unknown `key` names, so kernels never re-tuned |
 | 🔥 | **Meta** · `torchtitan` <sub>5.7k★</sub> | [#4797](https://github.com/pytorch/torchtitan/pull/4797) Llama 3 HF checkpoint export crashed above 8-way FSDP — q/k permute wasn't DTensor-safe · [#5214](https://github.com/pytorch/torchtitan/pull/5214) HF backend trained with uninitialized RoPE frequencies after meta-device init |
+| 🟢 | **NVIDIA** · `Megatron-LM` <sub>19k★</sub> | [#7694](https://github.com/NVIDIA/Megatron-LM/pull/7694) MoE padding flag and its alias were validated differently — the alias skipped a config check |
+| ☀️ | **Anyscale** · `ray` <sub>44k★</sub> | [#68655](https://github.com/ray-project/ray/pull/68655) `JaxTrainer` crashed on its own default `scaling_config` |
 | 🧠 | **OpenAI** · `openai-agents-python` <sub>28k★</sub> | [#4036](https://github.com/openai/openai-agents-python/pull/4036) tool-schema corruption · [#4089](https://github.com/openai/openai-agents-python/pull/4089) cross-turn reasoning leak · [#4090](https://github.com/openai/openai-agents-python/pull/4090) guardrail reporting |
 | 🤗 | **Hugging Face** · `datasets` <sub>22k★</sub> | [#8325](https://github.com/huggingface/datasets/pull/8325) path-traversal vulnerability *(CWE-22)* |
 | 🧩 | **Hugging Face** · `peft` <sub>21k★</sub> | [#3503](https://github.com/huggingface/peft/pull/3503) LoRA+ embedding learning rate never applied |
@@ -93,6 +95,12 @@
 
 **PyTorch · distributed checkpointing — #200408**
 `QuantizedHuggingFaceStorageReader` updated MXFP4 tensor sizes after dequantization but left chunk metadata in the packed layout. The load planner consequently read only a fraction of each tensor, leaving roughly 97% of GPT-OSS-20B expert weights at their initial values. The fix converts chunk sizes and offsets to the dequantized layout and re-keys the storage entries to match. A regression test writes a GPT-OSS-format checkpoint and verifies that `dcp.load` restores every weight. [Landed November 2, 2026](https://github.com/pytorch/pytorch/commit/9e4e615f29709f67c9cef700d998f78fdf424fe4).
+
+**NVIDIA · `Megatron-LM` — #7694**
+`moe_router_padding_for_fp8` is a compatibility alias for `moe_router_padding_for_quantization`, but `TransformerConfig.__post_init__` folded it in only near the end, after one validation check had already read the canonical flag, while another check still read the alias itself. The same setting was therefore accepted or rejected depending on which name was used: the alias slipped past the check that rejects padded routing with the `inference_optimized` implementation. The fix folds the alias in before any check reads it, with unit tests asserting both names validate identically.
+
+**Anyscale · `ray` (Ray Train) — #68655**
+`JaxTrainer.__init__` built its default `JaxConfig` from `scaling_config.use_tpu` and `use_gpu` before the base class replaced a missing `scaling_config` with `ScalingConfig()`, so `JaxTrainer(train_fn)` raised `AttributeError` on its own documented default. The fix applies the default first, as the other trainers do, with a regression test.
 
 **OpenAI · `triton` — #11602**
 `key`, `reset_to_zero` and `restore_value` are documented as lists of kernel argument names, but a name that wasn't one was silently dropped when the tuning key was built — so a stale or misspelled entry left the kernel autotuning once and reusing that config no matter how the real argument changed. No error, no warning; the only symptom was a kernel that quietly stopped re-tuning. An AST scan of the repository found the footgun live in Triton's own test suite. The fix validates the three name lists up front, and also initializes `restore_copies`, which was unset whenever a user-supplied `pre_hook` was combined with `restore_value`.
