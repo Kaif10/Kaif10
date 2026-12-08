@@ -65,7 +65,7 @@
 
 <div align="center">
 
-**20 merged fixes** across **15 repositories** · **578k+** combined stars
+**21 merged fixes** across **16 repositories** · **579k+** combined stars
 <sub>Real correctness bugs — schema corruption, a security vulnerability, silent training-time no-ops — each reviewed and merged by maintainers.</sub>
 
 </div>
@@ -83,6 +83,7 @@
 | 🧩 | **Hugging Face** · `peft` <sub>21k★</sub> | [#3503](https://github.com/huggingface/peft/pull/3503) LoRA+ embedding learning rate never applied |
 | 🔎 | **Hugging Face** · `sentence-transformers` <sub>19k★</sub> | [#3880](https://github.com/huggingface/sentence-transformers/pull/3880) gradient leak in distillation loss |
 | 🔶 | **Keras** <sub>64k★</sub> | [#23375](https://github.com/keras-team/keras/pull/23375) layer config dropped `sparse` on reload |
+| 📐 | **guidance-ai** · `llguidance` <sub>931★</sub> | [#462](https://github.com/guidance-ai/llguidance/pull/462) valid GBNF grammars with nested repetition were rejected by the constrained-decoding engine |
 | 🎯 | `outlines` <sub>15k★</sub> | [#1967](https://github.com/dottxt-ai/outlines/pull/1967) Gemini system-instruction handling |
 | 🧮 | `TheAlgorithms/Python` <sub>223k★</sub> | [#2219](https://github.com/TheAlgorithms/Python/pull/2219) job-scraping module — still shipping 5 years on |
 | ⚙️ | `statsmodels` | [#9908](https://github.com/statsmodels/statsmodels/pull/9908) optimizer Hessian handling · [#9909](https://github.com/statsmodels/statsmodels/pull/9909) sparse multinomial CI |
@@ -101,6 +102,9 @@
 
 **Anyscale · `ray` (Ray Train) — #68655**
 `JaxTrainer.__init__` built its default `JaxConfig` from `scaling_config.use_tpu` and `use_gpu` before the base class replaced a missing `scaling_config` with `ScalingConfig()`, so `JaxTrainer(train_fn)` raised `AttributeError` on its own documented default. The fix applies the default first, as the other trainers do, with a regression test.
+
+**guidance-ai · `llguidance` — #462**
+The GBNF-to-Lark converter dropped the parentheses around a repetition that was itself repeated, so a valid llama.cpp grammar such as `("a"{2})*` was emitted as `"a"{2,2}*` and rejected by the constrained-decoding engine with a parse error. `RepetitionNode` inherited `is_atomic() == True`, which told its parent no grouping was needed. The fix marks repetitions as non-atomic, with regression cases for four nested forms.
 
 **OpenAI · `triton` — #11602**
 `key`, `reset_to_zero` and `restore_value` are documented as lists of kernel argument names, but a name that wasn't one was silently dropped when the tuning key was built — so a stale or misspelled entry left the kernel autotuning once and reusing that config no matter how the real argument changed. No error, no warning; the only symptom was a kernel that quietly stopped re-tuning. An AST scan of the repository found the footgun live in Triton's own test suite. The fix validates the three name lists up front, and also initializes `restore_copies`, which was unset whenever a user-supplied `pre_hook` was combined with `restore_value`.
