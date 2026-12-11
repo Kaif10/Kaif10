@@ -65,14 +65,14 @@
 
 <div align="center">
 
-**21 merged fixes** across **16 repositories** · **579k+** combined stars
+**22 merged fixes** across **16 repositories** · **579k+** combined stars
 <sub>Real correctness bugs — schema corruption, a security vulnerability, silent training-time no-ops — each reviewed and merged by maintainers.</sub>
 
 </div>
 
 | | Project | Merged fixes |
 |:--:|---|---|
-| 🔥 | **PyTorch** · `pytorch` | [#200408](https://github.com/pytorch/pytorch/pull/200408) MXFP4 checkpoint loading left ~97% of GPT-OSS-20B expert weights at their initial values |
+| 🔥 | **PyTorch** · `pytorch` | [#200408](https://github.com/pytorch/pytorch/pull/200408) MXFP4 checkpoint loading left ~97% of GPT-OSS-20B expert weights at their initial values · [#194457](https://github.com/pytorch/pytorch/pull/194457) DTensor redistribute returned corrupted data when a flattened all-gather met an unevenly divisible shard dimension |
 | ⚡ | **vLLM** <sub>89k★</sub> | [#52528](https://github.com/vllm-project/vllm/pull/52528) malformed JSON bodies returned 500 instead of 422 · [#52529](https://github.com/vllm-project/vllm/pull/52529) batched `echo` prepended the user's prompt to the assistant reply |
 | 🔺 | **OpenAI** · `triton` <sub>20k★</sub> | [#11602](https://github.com/triton-lang/triton/pull/11602) autotuner silently ignored unknown `key` names, so kernels never re-tuned |
 | 🔥 | **Meta** · `torchtitan` <sub>5.7k★</sub> | [#4797](https://github.com/pytorch/torchtitan/pull/4797) Llama 3 HF checkpoint export crashed above 8-way FSDP — q/k permute wasn't DTensor-safe · [#5214](https://github.com/pytorch/torchtitan/pull/5214) HF backend trained with uninitialized RoPE frequencies after meta-device init |
@@ -96,6 +96,9 @@
 
 **PyTorch · distributed checkpointing — #200408**
 `QuantizedHuggingFaceStorageReader` updated MXFP4 tensor sizes after dequantization but left chunk metadata in the packed layout. The load planner consequently read only a fraction of each tensor, leaving roughly 97% of GPT-OSS-20B expert weights at their initial values. The fix converts chunk sizes and offsets to the dequantized layout and re-keys the storage entries to match. A regression test writes a GPT-OSS-format checkpoint and verifies that `dcp.load` restores every weight. [Landed November 2, 2026](https://github.com/pytorch/pytorch/commit/9e4e615f29709f67c9cef700d998f78fdf424fe4).
+
+**PyTorch · DTensor — #194457**
+When a tensor sharded twice along the same dimension was redistributed to replicated, DTensor merged the two `all_gather` calls into one over a flattened mesh. If the dimension was not evenly divisible by the flattened mesh size, the padded rows landed in the wrong place and the result was silently wrong. The fix applies the divisibility check that `reduce_scatter` already had to `all_gather`, falling back to sequential collectives when the split is uneven. Regression tests cover both the even and uneven cases and assert the number of collectives. Landed as [`3f8acbf`](https://github.com/pytorch/pytorch/commit/3f8acbf742f30e6240a5f61fbcbef21b32e583a4).
 
 **NVIDIA · `Megatron-LM` — #7694**
 `moe_router_padding_for_fp8` is a compatibility alias for `moe_router_padding_for_quantization`, but `TransformerConfig.__post_init__` folded it in only near the end, after one validation check had already read the canonical flag, while another check still read the alias itself. The same setting was therefore accepted or rejected depending on which name was used: the alias slipped past the check that rejects padded routing with the `inference_optimized` implementation. The fix folds the alias in before any check reads it, with unit tests asserting both names validate identically.
